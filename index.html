@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>港式麻雀 · 食糊練習</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Top Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <svg class="brand-logo" viewBox="0 0 36 44" aria-hidden="true">
+          <rect x="2" y="2" width="32" height="38" rx="6" fill="#faf6eb" stroke="#e2d7be" stroke-width="2" />
+          <path d="M3 36 C3 39 5 42 8 42 L28 42 C31 42 33 39 33 36 L33 34 L3 34 Z" fill="#146c49" />
+          <text x="18" y="26" text-anchor="middle" font-size="21" font-weight="900" fill="#dc2626" font-family="'Noto Serif TC', 'KaiTi', serif">中</text>
+        </svg>
+        <h1 class="app-title">港式麻雀</h1>
+        <div class="mode-switch" role="group" aria-label="遊戲模式">
+          <button type="button" id="gmode-practice-btn" class="mode-btn active" data-gmode="practice">練習</button>
+          <button type="button" id="gmode-one-btn" class="mode-btn" data-gmode="oneRound">一圈</button>
+          <button type="button" id="gmode-four-btn" class="mode-btn" data-gmode="fourRounds">四圈</button>
+        </div>
+      </div>
+
+      <div class="status-strip" aria-live="polite">
+        <span class="stat-chip">總分 <strong id="total-score-display">0</strong></span>
+        <span class="stat-chip">食/詐 <strong id="record-display">0 / 0</strong></span>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="open-notes-btn" class="btn btn-secondary">番數表</button>
+        <button type="button" id="open-history-btn" class="btn btn-secondary">戰績</button>
+        <button type="button" id="open-settings-btn" class="btn btn-secondary">設定</button>
+      </div>
+    </header>
+
+    <!-- Main Felt Table -->
+    <main class="mahjong-table">
+      <!-- Compact Wind, Progress & Flower Row -->
+      <section class="table-top-row">
+        <div class="wind-compass-card">
+          <div class="wind-pair">
+            <span id="round-wind-char" class="wind-chip">東圈</span>
+            <span id="seat-wind-char" class="wind-chip seat-highlight">東位</span>
+          </div>
+          <div class="round-meta">
+            <strong id="wind-display">第 1 局</strong>
+            <span id="round-wall-display">餘 130 張</span>
+          </div>
+        </div>
+
+        <div class="flowers-panel">
+          <span class="panel-title">花牌 <em id="flower-count-badge" class="inline-count">0/8</em></span>
+          <div id="flowers-list" class="flowers-list">
+            <span class="empty-hint">無花</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Non-blocking Alerts -->
+      <div id="missed-win-banner" class="alert-banner alert-warning hidden" role="status">
+        <div class="alert-icon">!</div>
+        <div class="alert-content">
+          <strong id="missed-win-title">錯過食糊！</strong>
+          <p id="missed-win-desc"></p>
+        </div>
+        <button type="button" id="dismiss-missed-btn" class="alert-close" aria-label="關閉提示">✕</button>
+      </div>
+
+      <div id="flower-toast" class="flower-toast hidden" role="status"></div>
+
+      <!-- Discard River (also Dropzone for 出牌) -->
+      <section class="discard-section">
+        <div id="discard-dropzone" class="discard-river-box" aria-label="牌河及出牌區：拖曳手牌到此處打出">
+          <div class="panel-header">
+            <span class="panel-title">牌河 <span class="river-hint">· 拖曳手牌到此出牌，或連按兩下手牌</span></span>
+            <span id="discard-count-badge" class="panel-badge">0 張</span>
+          </div>
+          <div id="discard-river" class="discard-river">
+            <span class="empty-hint">尚未出牌 — 拖曳手牌到此出牌</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Player 14-Tile Hand -->
+      <section class="hand-section">
+        <div class="hand-header">
+          <span class="hand-title">手牌</span>
+          <div class="hand-sub-actions">
+            <button type="button" id="sort-hand-btn" class="btn btn-table">理牌</button>
+            <button type="button" id="new-hand-btn" class="btn btn-table">重發</button>
+          </div>
+        </div>
+
+        <div class="hand-rack">
+          <div id="player-hand" class="player-hand" role="list" aria-label="手牌區"></div>
+        </div>
+
+        <div class="primary-actions">
+          <button type="button" id="hu-btn" class="btn btn-hu">
+            <span class="hu-char">糊</span>
+            <span>宣告食糊</span>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Claim Hu & State Fan -->
+  <div id="claim-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="claim-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="claim-modal-title">宣告食糊 — 請報出你的番數</h2>
+        <button type="button" class="modal-close" data-close-modal="claim-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="claim-context-bar">
+          <span id="claim-wind-summary" class="context-chip">東圈 · 東位</span>
+          <span id="claim-flower-summary" class="context-chip">花牌：無</span>
+        </div>
+
+        <div id="claim-hand-preview" class="mini-hand-preview"></div>
+        <div id="claim-flowers-preview" class="mini-flowers-preview"></div>
+
+        <div class="fan-picker-section">
+          <div class="fan-picker-label">請選擇你計算的總番數：</div>
+          <div class="fan-stepper">
+            <button type="button" id="fan-minus-btn" class="stepper-btn" aria-label="減一番">−</button>
+            <div class="fan-selected-readout">
+              <span id="claimed-fan-value">1</span>
+              <span class="fan-unit">番</span>
+            </div>
+            <button type="button" id="fan-plus-btn" class="stepper-btn" aria-label="加一番">＋</button>
+          </div>
+          <div id="fan-quick-grid" class="fan-quick-grid"></div>
+        </div>
+
+        <div class="claim-rule-note">
+          <strong>計番規則提醒：</strong>
+          若實際手牌未成糊，或實際番數<strong>少於</strong>你所報番數（報大數），均判為<strong>詐糊</strong>；若實際番數等於或多於所報番數，則贏得你所報之番數。
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="claim-modal">返回繼續看牌</button>
+        <button type="button" id="confirm-hu-btn" class="btn btn-hu-confirm">確定食糊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Round Result -->
+  <div id="result-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+    <div class="modal-card modal-lg">
+      <div id="result-header" class="modal-header result-header">
+        <div>
+          <span id="result-badge" class="result-badge">食糊</span>
+          <h2 id="result-modal-title">食糊！番數完全正確</h2>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p id="result-summary-text" class="result-summary-text"></p>
+
+        <div class="result-stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">你報稱番數</span>
+            <strong id="result-claimed-fan">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">實際最高番數</span>
+            <strong id="result-actual-fan">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">本局計分</span>
+            <strong id="result-points-delta">-</strong>
+          </div>
+        </div>
+
+        <div id="result-breakdown-section" class="breakdown-section">
+          <h3>番數明細</h3>
+          <ul id="result-breakdown-list" class="breakdown-list"></ul>
+        </div>
+
+        <div id="result-hand-snapshot" class="mini-hand-preview"></div>
+        <div id="result-flowers-snapshot" class="mini-flowers-preview"></div>
+
+        <div id="result-tenpai-hint" class="tenpai-hint-box hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="next-round-btn" class="btn btn-primary-lg">繼續下一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Match Summary (一圈 / 四圈 完結) -->
+  <div id="match-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="match-modal-title">
+    <div class="modal-card modal-md">
+      <div class="modal-header result-header win">
+        <div>
+          <span id="match-badge" class="result-badge">結算</span>
+          <h2 id="match-modal-title">一圈完結！</h2>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p id="match-verdict-text" class="result-summary-text"></p>
+        <div class="match-stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">本場總得分</span>
+            <strong id="match-score-val">0 分</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">食糊次數</span>
+            <strong id="match-wins-val">0 次</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">詐糊次數</span>
+            <strong id="match-false-val">0 次</strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="match-to-practice-btn" class="btn btn-secondary">轉去練習模式</button>
+        <button type="button" id="match-restart-btn" class="btn btn-primary-lg">再來一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Notes Sheet (番數表) -->
+  <div id="notes-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notes-modal-title">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h2 id="notes-modal-title">港式麻雀番數速查表（Notes Sheet）</h2>
+        <button type="button" class="modal-close" data-close-modal="notes-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body notes-body">
+        <div class="notes-tabs" role="tablist">
+          <button type="button" class="notes-tab active" data-notes-tab="hands">糊種番數一覽</button>
+          <button type="button" class="notes-tab" data-notes-tab="flowers">花牌與計分表</button>
+          <button type="button" class="notes-tab" data-notes-tab="rules">本練習判糊規則</button>
+        </div>
+
+        <div id="notes-tab-hands" class="notes-panel active"></div>
+
+        <div id="notes-tab-flowers" class="notes-panel">
+          <div class="notes-card-grid">
+            <div class="info-card">
+              <h3>花牌與門風（坐位）對應表</h3>
+              <table class="notes-table">
+                <thead>
+                  <tr>
+                    <th>花牌編號</th>
+                    <th>四季花</th>
+                    <th>四君子</th>
+                    <th>對應正花門風</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>1</td><td>春</td><td>梅</td><td><strong>東位</strong></td></tr>
+                  <tr><td>2</td><td>夏</td><td>蘭</td><td><strong>南位</strong></td></tr>
+                  <tr><td>3</td><td>秋</td><td>菊</td><td><strong>西位</strong></td></tr>
+                  <tr><td>4</td><td>冬</td><td>竹</td><td><strong>北位</strong></td></tr>
+                </tbody>
+              </table>
+              <p class="notes-footnote">
+                • <strong>無花</strong>：+1 番<br />
+                • <strong>正花</strong>：每隻符合門風的花牌 +1 番（爛花不計番）<br />
+                • <strong>一台花</strong>：集齊「春夏秋冬」或「梅蘭菊竹」各計 2 番（已包含該組的正花）<br />
+                • <strong>花糊（八仙過海）</strong>：集齊全部 8 隻花直接食糊，計 <strong>8 番</strong>！
+              </p>
+            </div>
+
+            <div class="info-card">
+              <h3>番數與得分對照表（港式半辣上）</h3>
+              <table class="notes-table compact-table">
+                <thead>
+                  <tr><th>番數</th><th>得分</th><th>番數</th><th>得分</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>0 番（雞糊）</td><td>1 分</td><td>7 番</td><td>48 分</td></tr>
+                  <tr><td>1 番</td><td>2 分</td><td>8 番（滿糊）</td><td>64 分</td></tr>
+                  <tr><td>2 番</td><td>4 分</td><td>9 番</td><td>96 分</td></tr>
+                  <tr><td>3 番</td><td>8 分</td><td>10 番</td><td>128 分</td></tr>
+                  <tr><td>4 番</td><td>16 分</td><td>11 番</td><td>192 分</td></tr>
+                  <tr><td>5 番</td><td>24 分</td><td>12 番</td><td>256 分</td></tr>
+                  <tr><td>6 番</td><td>32 分</td><td>13 番（爆棚）</td><td>384 分</td></tr>
+                </tbody>
+              </table>
+              <p class="notes-footnote">
+                • 詐糊或報大數：扣除滿糊 <strong>64 分</strong>。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div id="notes-tab-rules" class="notes-panel">
+          <div class="info-card">
+            <h3>單人食糊練習玩法與判糊規則</h3>
+            <ul class="rules-list">
+              <li><strong>自由理牌與出牌：</strong>開局派發 14 張手牌（花牌會自動置於花牌區並補花）。你可以自由拖曳手牌排序；想打牌時，將該牌拖曳至「出牌區」即可打出並摸入一張新牌。</li>
+              <li><strong>漏糊提示（追大牌）：</strong>若你在出牌前其實已經成糊，系統會提示你剛才錯過了什麼糊及番數，但牌局會<strong>繼續進行</strong>，讓你可以決定是否拆牌追求更高番數的大牌。</li>
+              <li><strong>宣告食糊與報番：</strong>按下「糊」按鈕後，需自行計算並報出番數。</li>
+              <li><strong>詐糊（未成糊）：</strong>若手牌未符合四組面子加一對眼、十三么或八仙過海花糊，該局即時以「詐糊」結束。</li>
+              <li><strong>報大數（詐糊）：</strong>即使手牌已經成糊，但若你報稱的番數<strong>大於</strong>實際最高番數，在港式麻雀中亦視同詐糊（報大數），該局結束並扣分。</li>
+              <li><strong>少報番數：</strong>若實際番數大於或等於你所報番數，則順利食糊，但本局只會按你所報的番數計分，並於結算時列出正確的完整番數供你學習。</li>
+              <li><strong>單人練習計番說明：</strong>本練習專注於牌型、風位與花牌組合辨識，不計「門前清」及「自摸」；所有四組刻子加一對眼一律計作「對對糊（3番）」。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="notes-modal">關閉速查表</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: History -->
+  <div id="history-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="history-modal-title">牌局戰績紀錄</h2>
+        <button type="button" class="modal-close" data-close-modal="history-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="history-list" class="history-list">
+          <p class="empty-hint">暫無已完成的牌局紀錄。</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="history-modal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">練習規則與風位設定</h2>
+        <button type="button" class="modal-close" data-close-modal="settings-modal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="setting-group">
+          <label class="setting-label">發牌難度</label>
+          <div class="wind-selectors">
+            <select id="setting-deal-mode" class="select-input">
+              <option value="random">標準隨機（真實 144 張牌山）</option>
+              <option value="nearWin">近糊練習（較易湊成大牌／糊牌）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">指定風位（僅限「練習模式」生效）</label>
+          <div class="wind-selectors">
+            <div>
+              <span>圈風：</span>
+              <select id="setting-round-wind" class="select-input">
+                <option value="1">東圈</option>
+                <option value="2">南圈</option>
+                <option value="3">西圈</option>
+                <option value="4">北圈</option>
+              </select>
+            </div>
+            <div>
+              <span>門風（你的位）：</span>
+              <select id="setting-seat-wind" class="select-input">
+                <option value="1">東位</option>
+                <option value="2">南位</option>
+                <option value="3">西位</option>
+                <option value="4">北位</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">計番規則</label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="setting-seven-pairs" />
+            <span>允許「嚦咕嚦咕 / 七對子 (4 番)」</span>
+          </label>
+          <div class="wind-selectors" style="margin-top: 8px;">
+            <div>
+              <span>番數上限：</span>
+              <select id="setting-max-fan" class="select-input">
+                <option value="13">13 番（港式十三番制）</option>
+                <option value="10">10 番（十番上限）</option>
+                <option value="8">8 番（傳統八番封頂）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-group danger-zone">
+          <button type="button" id="reset-stats-btn" class="btn btn-danger-outline">重設所有累積分數與戰績</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="save-settings-btn" class="btn btn-primary">套用設定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="tiles.js"></script>
+  <script src="mahjong-engine.js"></script>
+  <script src="notes-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
